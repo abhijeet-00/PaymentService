@@ -16,7 +16,7 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 @Component
-public class RazorpayGateway {
+public class RazorpayGateway implements PaymentGateway {
     // The two things we need from Razorpay's answer to "make a link".
     private record CreatedLink(String id, @JsonProperty("short_url") String shortUrl) {
     }
@@ -74,6 +74,12 @@ public class RazorpayGateway {
         }
     }
 
+    @Override
+    public String name() {
+        return "RAZORPAY";
+    }
+
+    @Override
     public GatewayLink createLink(Payment payment) {
         CreatedLink link = call(() -> restClient.post().uri("/v1/payment_links").body(body(payment)).retrieve()
                 .body(CreatedLink.class));
@@ -81,6 +87,7 @@ public class RazorpayGateway {
     }
 
     // We ask: what happened to this link? Razorpay answers with the truth, not with a guess.
+    @Override
     public GatewayState fetchState(Payment payment) {
         LinkAnswer answer = call(() -> restClient
                 .get()

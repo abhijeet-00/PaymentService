@@ -43,6 +43,8 @@ public class Payment {
     private String gatewayPaymentId;
     @Version
     private Long version;
+    // Which gateway has this payment: RAZORPAY or STRIPE. The job needs it, to know whom to ask.
+    private String gateway;
     @CreationTimestamp
     private Instant createdAt;
 
