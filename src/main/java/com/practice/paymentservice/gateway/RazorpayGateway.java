@@ -11,14 +11,24 @@ import org.springframework.web.client.RestClientResponseException;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 @Component
 public class RazorpayGateway {
-    // The two things we need from Razorpay's long answer: its id for the link, and the address the customer opens.
-    public record Link(String id,
-                       @JsonProperty("short_url") String shortUrl) {
+    // The two things we need from Razorpay's answer to "make a link".
+    private record CreatedLink(String id, @JsonProperty("short_url") String shortUrl) {
     }
+
+    // The part of Razorpay's answer to "what happened to this link" that we read.
+    private record LinkAnswer(String status, long amount, String currency,
+                              @JsonProperty("amount_paid") long amountPaid, List<LinkPayment> payments) {
+    }
+
+    private record LinkPayment(@JsonProperty("payment_id") String paymentId, String status) {
+    }
+
 
     private final RestClient restClient;
     private final boolean hasKeys;
@@ -49,21 +59,45 @@ public class RazorpayGateway {
                 "callback_method", "get");
     }
 
-    public Link createLink(Payment payment) {
+    // Every call to Razorpay goes through here: the keys are checked, and every failure becomes one GatewayException.
+    private <T> T call(Supplier<T> request) {
         if (!hasKeys) {
             throw new GatewayException("RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET are not set");
         }
         try {
-            return restClient.post()
-                    .uri("/v1/payment_links")
-                    .body(body(payment))
-                    .retrieve()
-                    .body(Link.class);
+            return request.get();
         } catch (RestClientResponseException e) {
             throw new GatewayException("Razorpay answered " + e.getStatusCode().value() + ": "
                     + e.getResponseBodyAsString(), e);
         } catch (RestClientException e) {
             throw new GatewayException("Razorpay did not answer: " + e.getMessage(), e);
         }
+    }
+
+    public GatewayLink createLink(Payment payment) {
+        CreatedLink link = call(() -> restClient.post().uri("/v1/payment_links").body(body(payment)).retrieve()
+                .body(CreatedLink.class));
+        return new GatewayLink(link.id(), link.shortUrl());
+    }
+
+    // We ask: what happened to this link? Razorpay answers with the truth, not with a guess.
+    public GatewayState fetchState(Payment payment) {
+        LinkAnswer answer = call(() -> restClient
+                .get()
+                .uri("/v1/payment_links/{id}", payment.getGatewayReference())
+                .retrieve().body(LinkAnswer.class));
+        String paymentId = answer.payments() == null ? null : answer.payments().stream()
+                .filter(p -> "captured".equals(p.status())).map(LinkPayment::paymentId).findFirst().orElse(null);
+        return new GatewayState(statusOf(answer), answer.amountPaid(), answer.currency(), paymentId);
+    }
+
+    // Razorpay's words become our words. A link that is created, or partly paid, is still OPEN: nothing to change yet.
+    private static GatewayStatus statusOf(LinkAnswer answer) {
+        return switch (answer.status()) {
+            case "paid" -> GatewayStatus.PAID;
+            case "expired" -> GatewayStatus.EXPIRED;
+            case "cancelled" -> GatewayStatus.CANCELLED;
+            default -> GatewayStatus.OPEN;
+        };
     }
 }

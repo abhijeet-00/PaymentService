@@ -35,11 +35,14 @@ public class Payment {
     @Setter(AccessLevel.NONE)
     @Enumerated(EnumType.STRING)
     private PaymentStatus status = PaymentStatus.CREATED;
-
+    // The gateway's id of the link (plink_...) or of the session (cs_...).
     private String gatewayReference;
     private String paymentUrl;
     private String failureReason;
-
+    // The gateway's id of the payment itself (pay_... or pi_...). We learn it when the payment is paid. A refund needs it.
+    private String gatewayPaymentId;
+    @Version
+    private Long version;
     @CreationTimestamp
     private Instant createdAt;
 
