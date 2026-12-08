@@ -2,11 +2,13 @@ package com.practice.paymentservice.service;
 
 import com.practice.paymentservice.dto.CreatePaymentRequest;
 import com.practice.paymentservice.exception.GatewayException;
-import com.practice.paymentservice.gateway.*;
+import com.practice.paymentservice.gateway.GatewayLink;
+import com.practice.paymentservice.gateway.GatewayRegistry;
+import com.practice.paymentservice.gateway.GatewayState;
+import com.practice.paymentservice.gateway.PaymentGateway;
 import com.practice.paymentservice.model.Payment;
 import com.practice.paymentservice.model.PaymentStatus;
 import com.practice.paymentservice.repository.PaymentRepository;
-import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
