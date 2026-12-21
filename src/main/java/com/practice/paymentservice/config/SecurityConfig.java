@@ -24,6 +24,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // The customer's browser comes back here. It has no token.
                         .requestMatchers(HttpMethod.GET, "/payments/callback", "/error").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/webhooks/*").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()));
         return http.build();

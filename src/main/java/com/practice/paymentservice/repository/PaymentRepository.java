@@ -17,4 +17,7 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
 
     // The payments that wait too long for news. The job asks the gateway about these.
     List<Payment> findByStatusAndCreatedAtBefore(PaymentStatus status, Instant cutoff);
+
+    // The webhook tells us the gateway's id of the link or the session.
+    Optional<Payment> findByGatewayAndGatewayReference(String gateway, String gatewayReference);
 }
