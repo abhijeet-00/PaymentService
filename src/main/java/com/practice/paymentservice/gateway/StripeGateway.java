@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.practice.paymentservice.exception.GatewayException;
 import com.practice.paymentservice.exception.InvalidWebhookException;
 import com.practice.paymentservice.model.Payment;
+import com.practice.paymentservice.model.RefundStatus;
 import com.practice.paymentservice.webhooks.StripeWebhookVerifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -39,6 +40,10 @@ public class StripeGateway implements PaymentGateway {
     private final String callbackUrl;
     private final StripeWebhookVerifier verifier;
     private final JsonMapper jsonMapper;
+
+    private record StripeRefund(String id, String status) {
+    }
+
 
     public StripeGateway(RestClient.Builder builder,
                          @Value("${stripe.base-url}") String baseUrl,
@@ -136,6 +141,24 @@ public class StripeGateway implements PaymentGateway {
         } catch (RuntimeException e) {
             return null; // signed by Stripe, but not a body that we understand: not for us
         }
+    }
+
+    // Stripe wants the payment intent (pi_...) of the payment, and the amount in the smallest unit.
+    // The Idempotency-Key is our own id of the refund: the same refund can never be made twice.
+    @Override
+    public GatewayRefund refund(Payment payment, long amount, String refundKey) {
+        MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
+        form.add("payment_intent", payment.getGatewayPaymentId());
+        form.add("amount", String.valueOf(amount));
+        StripeRefund refund = call(() -> restClient.post().uri("/v1/refunds")
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .header("Idempotency-Key", refundKey)
+                .body(form).retrieve().body(StripeRefund.class));
+        return new GatewayRefund(refund.id(), switch (refund.status()) {
+            case "succeeded" -> RefundStatus.PROCESSED;
+            case "failed", "canceled" -> RefundStatus.FAILED;
+            default -> RefundStatus.PENDING;
+        });
     }
 
     private static GatewayStatus statusOf(Session session) {

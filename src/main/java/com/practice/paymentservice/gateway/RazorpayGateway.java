@@ -5,6 +5,7 @@ import com.practice.paymentservice.dto.WebhookPayload;
 import com.practice.paymentservice.exception.GatewayException;
 import com.practice.paymentservice.exception.InvalidWebhookException;
 import com.practice.paymentservice.model.Payment;
+import com.practice.paymentservice.model.RefundStatus;
 import com.practice.paymentservice.webhooks.RazorpayWebhookVerifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -24,6 +25,9 @@ import java.util.function.Supplier;
 public class RazorpayGateway implements PaymentGateway {
     // The two things we need from Razorpay's answer to "make a link".
     private record CreatedLink(String id, @JsonProperty("short_url") String shortUrl) {
+    }
+    // The refund that Razorpay made: its id (rfnd_...) and its status: pending, processed or failed.
+    private record RazorpayRefund(String id, String status) {
     }
 
     // The part of Razorpay's answer to "what happened to this link" that we read.
@@ -135,5 +139,16 @@ public class RazorpayGateway implements PaymentGateway {
             return null; // signed by Razorpay, but not a body that we understand: not for us
         }
         return payload.linkId() == null ? null : new GatewayEvent(eventId, payload.event(), payload.linkId());
+    }
+    // Gives money back for one payment. The amount is in paise. The receipt is our own id of the refund.
+    @Override
+    public GatewayRefund refund(Payment payment, long amount, String refundKey) {
+        RazorpayRefund refund = call(() -> restClient.post().uri("/v1/payments/{id}/refund", payment.getGatewayPaymentId())
+                .body(Map.of("amount", amount, "receipt", refundKey)).retrieve().body(RazorpayRefund.class));
+        return new GatewayRefund(refund.id(), switch (refund.status()) {
+            case "processed" -> RefundStatus.PROCESSED;
+            case "failed" -> RefundStatus.FAILED;
+            default -> RefundStatus.PENDING;
+        });
     }
 }

@@ -45,6 +45,8 @@ public class Payment {
     private Long version;
     // Which gateway has this payment: RAZORPAY or STRIPE. The job needs it, to know whom to ask.
     private String gateway;
+    // How much is already given back, or on its way back. Never more than the amount.
+    private long refundedAmount;
     @CreationTimestamp
     private Instant createdAt;
 
